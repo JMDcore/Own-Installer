@@ -1,0 +1,8 @@
+/build/
+/tests/runs/
+/BRIEF.md
+*.exe
+*.dll
+*.log
+.env
+.env.*

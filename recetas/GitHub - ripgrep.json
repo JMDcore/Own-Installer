@@ -1,0 +1,36 @@
+{
+  "Format": 1,
+  "Title": "Instalar ripgrep",
+  "App": "ripgrep portátil",
+  "Exe": "Setup.exe",
+  "Version": "14.1.1",
+  "Publisher": "Own-Installer",
+  "Admin": false,
+  "Steps": [
+    {
+      "Kind": "require",
+      "Label": "Comprobar Windows x64",
+      "Requirement": "x64"
+    },
+    {
+      "Kind": "download",
+      "Label": "Verificar la release 14.1.1 de ripgrep",
+      "Url": "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-x86_64-pc-windows-msvc.zip",
+      "Sha256": "D0F534024C42AFD6CB4D38907C25CD2B249B79BBE6CC1DBEE8E3E37C2B6E25A1",
+      "Target": "paquetes/ripgrep.zip"
+    },
+    {
+      "Kind": "unzip",
+      "Label": "Extraer el paquete de la release",
+      "Source": "paquetes/ripgrep.zip",
+      "Target": "release"
+    },
+    {
+      "Kind": "copy",
+      "Label": "Colocar rg.exe en la carpeta principal",
+      "Source": "release/ripgrep-14.1.1-x86_64-pc-windows-msvc/rg.exe",
+      "Target": "rg.exe"
+    }
+  ]
+}
+

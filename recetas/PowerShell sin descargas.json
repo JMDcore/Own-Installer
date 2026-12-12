@@ -1,0 +1,17 @@
+{
+  "Format": 1,
+  "Title": "Preparar la bienvenida",
+  "App": "Bienvenida local",
+  "Exe": "Setup.exe",
+  "Version": "1.0",
+  "Publisher": "Own-Installer",
+  "Admin": false,
+  "Steps": [
+    {
+      "Kind": "powershell",
+      "Label": "Crear una nota en la carpeta elegida",
+      "Script": "$nota = Join-Path $env:OWN_INSTALL_DIR 'bienvenida.txt'\n'Bienvenida a Own-Installer.' | Set-Content -LiteralPath $nota -Encoding UTF8\nWrite-Output 'Nota creada.'"
+    }
+  ]
+}
+

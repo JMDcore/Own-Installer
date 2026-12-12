@@ -1,0 +1,30 @@
+{
+  "Format": 1,
+  "Title": "Instalar Go portátil",
+  "App": "Go portátil",
+  "Exe": "Setup.exe",
+  "Version": "1.25.0",
+  "Publisher": "Own-Installer",
+  "Admin": false,
+  "Steps": [
+    {
+      "Kind": "require",
+      "Label": "Comprobar el requisito de arquitectura",
+      "Requirement": "x64"
+    },
+    {
+      "Kind": "download",
+      "Label": "Descargar Go 1.25.0 desde el proveedor",
+      "Url": "https://go.dev/dl/go1.25.0.windows-amd64.zip",
+      "Sha256": "89efb4f9b30812eee083cc1770fdd2913c14d301064f6454851428f9707d190b",
+      "Target": "paquetes/go.zip"
+    },
+    {
+      "Kind": "unzip",
+      "Label": "Extraer la distribución portátil",
+      "Source": "paquetes/go.zip",
+      "Target": "distribucion"
+    }
+  ]
+}
+

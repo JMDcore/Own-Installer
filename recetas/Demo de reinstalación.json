@@ -1,0 +1,18 @@
+{
+  "Format": 1,
+  "Title": "Demo de reinstalación",
+  "App": "Own-Installer Demo de reinstalación",
+  "Exe": "Demo-Reinstalar.exe",
+  "Version": "1.0",
+  "Publisher": "Own-Installer",
+  "Admin": false,
+  "AllowRepair": true,
+  "Details": "Esta prueba crea un archivo de texto solo si no existe. No modifica ni borra archivos existentes.",
+  "Steps": [
+    {
+      "Label": "Preparar archivo de prueba",
+      "Script": "if (-not (Test-Path -LiteralPath 'reinstalado.txt')) { Set-Content -LiteralPath 'reinstalado.txt' -Value 'Prueba de Own-Installer' }",
+      "Kind": "powershell"
+    }
+  ]
+}
