@@ -4,7 +4,9 @@
 
 Build a Windows installer from a JSON recipe. Choose a welcome screen, define the installation steps, and export a standalone setup executable with Inno Setup. The recipient opens the EXE, sees installation progress, and gets a UAC prompt if the recipe requires administrator privileges.
 
-![The theme gallery with Futuristic arcade selected and the recipe welcome screen on the right](docs/appearance.png)
+[![Own-Installer walkthrough showing recipe editing, theme selection and a completed Windows installation](docs/demo/walkthrough.gif)](docs/demo/own-installer.mp4?raw=true)
+
+[Download the full-resolution demo · MP4 · 33 seconds](docs/demo/own-installer.mp4?raw=true)
 
 ## Build the editor
 

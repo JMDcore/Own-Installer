@@ -4,9 +4,11 @@
 
 Editor para Windows que convierte una receta en un instalador con nombre, icono, tema y pasos propios. El destinatario solo necesita el EXE: pulsa **Instalar** y acepta el aviso de Windows si la receta requiere administrador.
 
-## Cómo probarlo
+[![Demo de Own-Installer desde la edición de la receta y la selección del tema hasta la instalación en Windows](docs/demo/walkthrough.gif)](docs/demo/own-installer.mp4?raw=true)
 
-![Editor de Own-Installer con la secuencia de pasos de la demo local](docs/editor.png)
+[Descargar la demo a resolución completa · MP4 · 33 segundos · subtítulos en español](docs/demo/own-installer.mp4?raw=true)
+
+## Cómo probarlo
 
 Si acabas de clonar el repositorio, ejecuta `Build.cmd` en Windows para crear `Own-Installer.exe` en la raíz.
 
