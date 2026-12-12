@@ -13,7 +13,7 @@ Editor para Windows que convierte una receta en un instalador con nombre, icono,
 
 - **Identidad** controla el nombre de la app, la carpeta y los permisos. Si dejas vacía la carpeta, usa el nombre de la aplicación. Pide administrador solo si algún paso lo necesita. En los instaladores con administrador, la carpeta no se elige desde el asistente.
 - Usa **Textos → Texto de Ver detalles** si quieres explicar qué va a instalarse. Si lo dejas vacío, no aparece ese botón.
-- Para una descarga, usa una versión fija y una URL HTTPS con SHA-256. Para PowerShell avanzado, revisa y empaqueta el script. Importar o compilar no lo ejecuta.
+- Para una descarga, usa una versión fija y una URL HTTPS con SHA-256. Para PowerShell avanzado, revisa y empaqueta el script. Importar o compilar no lo ejecuta. Al pulsar **Instalar**, no se abre una terminal. Si Windows tiene la restricción predeterminada y ninguna política explícita, se usa RemoteSigned solo para ese proceso. Las directivas y las políticas explícitas se respetan.
 - La baliza `.own-installer.receipt` se guarda en el destino tras terminar todos los pasos. Si existe y coincide, no repite. Si falta y ya hay archivos, el instalador no los toca por defecto. La reinstalación opcional requiere confirmación y un script preparado para repetirse.
 - Si algo falla, el asistente indica dónde quedó el registro. Esta versión no desinstala ni revierte cambios de scripts.
 

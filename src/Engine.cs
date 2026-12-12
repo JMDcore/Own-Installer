@@ -273,11 +273,46 @@ namespace OwnInstaller
             shortcut.Save();
         }
 
+        internal static bool UsesWindowsDefaultRestriction(string policy)
+        {
+            return string.Equals(policy, "Restricted;Undefined;Undefined;Undefined;Undefined;Undefined", StringComparison.Ordinal);
+        }
+
+        static string ReadWindowsPowerShellPolicy(string exe)
+        {
+            // Fixed diagnostic command only; recipe content never enters the probe.
+            const string query = "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $p = @((Get-ExecutionPolicy)) + @(Get-ExecutionPolicy -List | ForEach-Object { $_.ExecutionPolicy }); $p -join ';'";
+            var info = new ProcessStartInfo(exe, "-NoLogo -NoProfile -NonInteractive -Command \"" + query + "\"") {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            info.EnvironmentVariables["PSModulePath"] = Path.Combine(Path.GetDirectoryName(exe), "Modules");
+            using (var probe = Process.Start(info))
+            {
+                var output = probe.StandardOutput.ReadToEndAsync();
+                var error = probe.StandardError.ReadToEndAsync();
+                if (!probe.WaitForExit(10000)) { probe.Kill(); return ""; }
+                error.GetAwaiter().GetResult();
+                return probe.ExitCode == 0 ? output.Result.Trim() : "";
+            }
+        }
+
         void PowerShell(int index)
         {
             string exe = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
             string driver = Path.Combine(package, "run.ps1");
-            var info = new ProcessStartInfo(exe, "-NoLogo -NoProfile -NonInteractive -File \"" + driver + "\" " + index)
+            string policy = ReadWindowsPowerShellPolicy(exe);
+            string execution = "";
+            if (UsesWindowsDefaultRestriction(policy))
+            {
+                execution = "-ExecutionPolicy RemoteSigned ";
+                log("PowerShell usará RemoteSigned solo en este proceso. No se modificará Windows.");
+            }
+            else if (policy.StartsWith("Restricted;", StringComparison.Ordinal) || policy.StartsWith("AllSigned;", StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("La política de Windows de este equipo no permite ejecutar el script de instalación incluido. No se cambió la configuración.");
+            }
+            var info = new ProcessStartInfo(exe, "-NoLogo -NoProfile -NonInteractive " + execution + "-File \"" + driver + "\" " + index)
             {
                 WorkingDirectory = package, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true,

@@ -147,6 +147,7 @@ namespace OwnInstaller
                 .Replace("@@TITLE@@", r.Title).Replace("@@VERSION@@", r.Version)
                 .Replace("@@PUBLISHER@@", r.Publisher).Replace("@@PRIVILEGE@@", r.Admin ? "admin" : "lowest")
                 .Replace("@@ADMIN@@", r.Admin ? "True" : "False")
+                .Replace("@@HASPOWERSHELL@@", r.Steps.Any(step => step.Kind == "powershell") ? "True" : "False")
                 .Replace("@@DETAILFILES@@", detailsFile).Replace("@@HASDETAILS@@", detailsFile.Length == 0 ? "False" : "True")
                 .Replace("@@BRANDING@@", branding).Replace("@@SCRIPTS@@", scriptFiles.ToString())
                 .Replace("@@EXTRACT@@", extraction.ToString());

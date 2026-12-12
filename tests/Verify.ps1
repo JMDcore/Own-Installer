@@ -12,6 +12,7 @@ $extra = @()
 if ($Https) { $extra += '--https' }
 & (Join-Path $project 'build\Smoke.exe') $project $run.FullName @extra
 if ($LASTEXITCODE) { throw 'Error de validación o empaquetado.' }
+& (Join-Path $PSScriptRoot 'PowerShellPolicy.ps1')
 & (Join-Path $PSScriptRoot 'VerifySkins.ps1') -Run $run.FullName
 & (Join-Path $PSScriptRoot 'InstallDemo.ps1') -Run $run.FullName
 
@@ -85,5 +86,16 @@ if ($repair.ExitCode -ne 7 -or -not (Select-String -Quiet -SimpleMatch 'La reins
     throw 'La reinstalación silenciosa no debe volver a ejecutar pasos ni modificar el destino.'
 }
 Write-Host 'OK  Un EXE con reinstalación habilitada se detiene si no puede pedir confirmación.'
+$blockedTarget = Join-Path $run.FullName 'politica-restrictiva'
+$blockedLog = Join-Path $run.FullName 'politica-restrictiva.log'
+$blockedArguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="' + $blockedTarget + '"'),('/LOG="' + $blockedLog + '"'))
+$blocked = Start-Process -FilePath (Join-Path $run.FullName 'Setup.exe') -ArgumentList $blockedArguments -Environment @{PSExecutionPolicyPreference='Restricted'} -WindowStyle Hidden -Wait -PassThru
+if ($blocked.ExitCode -ne 7 -or
+    -not (Select-String -Quiet -SimpleMatch 'La política de Windows de este equipo no permite ejecutar el script' -LiteralPath $blockedLog -Encoding UTF8) -or
+    (Test-Path -LiteralPath (Join-Path $blockedTarget 'mensaje.txt')) -or
+    (Test-Path -LiteralPath (Join-Path $blockedTarget '.own-installer.receipt'))) {
+    throw 'La política Restricted explícita debe impedir ejecutar la receta y dejar un aviso claro.'
+}
+Write-Host 'OK  El Setup.exe respeta una política Restricted explícita.'
 Write-Host "Pruebas completadas en $($run.FullName)"
 

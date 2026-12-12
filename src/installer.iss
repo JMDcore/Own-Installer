@@ -115,6 +115,8 @@ begin
     WizardForm.WelcomeLabel2.Caption := 'Esta instalación necesita permisos de administrador.'
   else
     WizardForm.WelcomeLabel2.Caption := 'Pulsa Instalar para comenzar.';
+  if @@HASPOWERSHELL@@ then
+    WizardForm.WelcomeLabel2.Caption := WizardForm.WelcomeLabel2.Caption + #13#10 + 'Al instalar se ejecutará un script de PowerShell incluido.';
   WizardForm.AdjustLabelHeight(WizardForm.WelcomeLabel2);
   Top := WizardForm.WelcomeLabel2.Top + WizardForm.WelcomeLabel2.Height + ScaleY(16);
   if @@HASDETAILS@@ then begin
