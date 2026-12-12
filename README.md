@@ -2,48 +2,44 @@
 
 [Español](README.es.md)
 
-Build a Windows installer from a JSON recipe. Choose a welcome screen, define the installation steps, and export a standalone setup executable with Inno Setup. The recipient opens the EXE, sees installation progress, and gets a UAC prompt if the recipe requires administrator privileges.
+Own-Installer is a Windows desktop editor for building a `Setup.exe`. You put the installation steps in a recipe, save it as JSON and build it with Inno Setup. The person installing your app just needs the EXE.
 
-[![Own-Installer walkthrough showing recipe editing, theme selection and a completed Windows installation](docs/demo/walkthrough.gif)](docs/demo/own-installer.mp4?raw=true)
+[![Building and installing Atlas Notes on Windows](docs/demo/walkthrough.gif)](docs/demo/own-installer.mp4?raw=true)
 
-[Download the full-resolution demo · MP4 · 33 seconds](docs/demo/own-installer.mp4?raw=true)
+The demo follows Atlas Notes from the editor to the welcome note it leaves on disk. [Watch the video (33 seconds)](docs/demo/own-installer.mp4?raw=true).
 
-## Build the editor
+## Try it
 
-On Windows with .NET Framework 4.8, run the following from the repository root in PowerShell.
+From the repository folder on Windows, run:
 
 ```powershell
 .\Build.cmd
 .\Own-Installer.exe
 ```
 
-To export installers, the creator also needs **Inno Setup**. This project has been tested with **6.7.4**. If the editor does not find the compiler, use **Compiler…** to select `ISCC.exe`. For a portable installation, you can set the environment variable `OWN_INSTALLER_ISCC` to the full executable path before starting the editor or running tests.
+The editor needs .NET Framework 4.8. To build an installer you'll also need Inno Setup (tested with 6.7.4). If the editor can't find it, choose **Compiler…** and point it to `ISCC.exe`. For a portable copy, you can set `OWN_INSTALLER_ISCC` to the full path before opening the editor.
 
-## Try a local installation
+Start with **Examples → Offline PowerShell**. It's a small recipe that writes a single text file. Open **Preview** to read the script, then try a theme in **Appearance** and click **Build EXE…**.
 
-1. Open **Examples → Offline PowerShell**. This recipe writes a welcome note to the chosen folder and runs as the current user.
-2. Open **Appearance**, pick a theme, and check the welcome screen. Use **Preview** to review the installation steps and the bundled script.
-3. Choose **Build EXE…** and save the installer. Open it, select **Cambiar carpeta…**, choose an empty test folder, and click **Instalar**.
-4. Open `bienvenida.txt` in that folder. Run the same setup again to see the **Ya está instalado** message.
+Open the EXE you just built. Choose **Cambiar carpeta…**, pick an empty test folder and click **Instalar**. You'll find `bienvenida.txt` there. Run the same EXE against that folder again and the wizard will tell you it's already installed.
 
-The editor starts in English. Use the language selector in the upper-right corner to switch to Spanish. The generated installer uses Spanish.
+The wizard is in Spanish. The editor opens in English and has a Spanish option in the top-right corner.
 
-## Write a recipe
+## Recipes
 
-- **Identity** sets the window title, application name, version, publisher, EXE filename, target folder and privileges.
-- **Installation steps** supports system checks, HTTPS downloads with a required SHA-256 digest, ZIP extraction, file copying, shortcuts and bundled PowerShell scripts. GitHub downloads must reference a fixed release tag. The [example recipes](recetas/) cover a GitHub release, a vendor download with prerequisites, and an offline script.
-- **Appearance** offers four themes, an optional EXE icon and a custom welcome image. **Text** adds a description the recipient can open before installing.
-- **File → Save** stores the recipe for later editing. Review bundled scripts before distributing a recipe. They execute during installation with the permissions selected by its author.
+The [ripgrep recipe](recetas/GitHub%20-%20ripgrep.json) downloads a specific GitHub release. The [portable Go recipe](recetas/Web%20-%20Go%20port%C3%A1til.json) checks the machine before fetching the archive. Open either one in the editor to see the URL, expected SHA-256 and extraction path.
 
-A matching installation receipt prevents repeated execution. If a folder already contains files and its receipt is missing, setup stops by default. Recipes can explicitly allow a confirmed reinstall for repeatable scripts. This version has no uninstaller or script rollback.
+Each download needs an HTTPS URL and a SHA-256 digest. PowerShell steps travel inside the installer and run when the recipient clicks **Instalar**. You can read and edit the script before building. The recipe also controls whether setup asks for administrator privileges.
 
-## Run the tests
+After a successful run, setup writes `.own-installer.receipt` in the destination folder. If the receipt is missing and the folder already contains files, setup stops by default. This version doesn't include an uninstaller or undo changes made by scripts.
 
-Use **PowerShell 7.4 or newer**, running as a normal user, with the Inno Setup compiler available.
+## Tests
+
+With Inno Setup available, run these from a regular PowerShell 7.4+ session:
 
 ```powershell
 .\tests\Verify.ps1
 .\tests\WizardPresentation.ps1
 ```
 
-The first command builds the editor and installs harmless test recipes under `tests/runs/`. It checks theme packaging, repeat installations and failure handling. The second checks the wizard template. Add `-Https` to the first command to include the network download and digest mismatch tests.
+`Verify.ps1` builds and runs test installers under `tests/runs/`. Add `-Https` to exercise a real download and a SHA-256 mismatch. The second script checks the wizard template.

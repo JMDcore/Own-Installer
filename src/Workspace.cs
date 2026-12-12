@@ -134,6 +134,8 @@ namespace OwnInstaller
             main.Controls.Add(pageHost,0,2); shell.Controls.Add(main,1,1);
             pages.Add(IdentityPage()); pages.Add(StepPanel()); pages.Add(AppearancePage()); pages.Add(TextPage());
             foreach (var page in pages) { page.Dock = DockStyle.Fill; pageHost.Controls.Add(page); }
+            CreateBuildPanel();
+            buildLocks.AddRange(new Control[] { menu, header, sidebar });
             ShowPage(0);
             status.Dock = DockStyle.Fill; status.AutoSize = false; status.AutoEllipsis = true; status.TextAlign = ContentAlignment.MiddleLeft;
             status.ForeColor = View.Muted; status.Margin = new Padding(24,0,16,0); shell.Controls.Add(status,1,2);
@@ -144,6 +146,7 @@ namespace OwnInstaller
 
         void ShowPage(int index)
         {
+            HideBuildPanel();
             activePage = index;
             for (int i = 0; i < pages.Count; i++)
             {

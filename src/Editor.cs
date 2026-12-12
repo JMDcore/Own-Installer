@@ -113,6 +113,7 @@ namespace OwnInstaller
             ((ToolStripMenuItem)languageMenu.DropDownItems[1]).Checked = spanish;
             foreach (var pair in skinChoices)
                 pair.Value.AccessibleName = (spanish ? "Tema " : "Theme ") + pair.Value.Text;
+            HideBuildPanel();
             pageTitle.Text = navigation[activePage].Text;
             UpdateCompiler();
             if (recipe != null)
@@ -215,6 +216,7 @@ namespace OwnInstaller
             loading = true;
             try
             {
+                HideBuildPanel();
                 recipe = next; path = filename; dirty = false;
                 skinChoices[InstallerSkin.Find(recipe.Skin)].Checked = true;
                 inputs["Title"].Text = recipe.Title; inputs["App"].Text = recipe.App; inputs["Exe"].Text = recipe.Exe;
@@ -280,12 +282,13 @@ namespace OwnInstaller
             actionButtons[1].Enabled = i > 0; actionButtons[2].Enabled = i >= 0 && i < steps.Items.Count - 1;
         }
 
-        void Edit(bool add)
+        void Edit(bool add, string field = null)
         {
             int i = Selected;
             if (!add && i < 0) return;
             using (var dialog = new StepDialog(add ? null : recipe.Steps[i]))
             {
+                if (field != null) dialog.Shown += (s,e) => dialog.FocusField(field);
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 if (add) { i = recipe.Steps.Count; recipe.Steps.Add(dialog.Value); } else recipe.Steps[i] = dialog.Value;
                 RefreshSteps(i); Changed();
@@ -316,7 +319,7 @@ namespace OwnInstaller
         {
             try
             {
-                LoadRecipe(ProjectFile.Read(file), template ? null : file);
+                LoadRecipe(ProjectFile.ReadDraft(file, true), template ? null : file);
                 if (template) status.Text = EditorLanguage.T("Copia de ejemplo lista para editar.");
             }
             catch (Exception ex) { View.Error(this, ex); }
@@ -350,33 +353,6 @@ namespace OwnInstaller
                 if (dlg.ShowDialog(this) != DialogResult.OK) return false;
                 compiler = dlg.FileName; UpdateCompiler(); status.Text = EditorLanguage.T("Compilador seleccionado."); return true;
             }
-        }
-
-        async Task Export()
-        {
-            try
-            {
-                Pull(); Rules.Validate(recipe);
-                if (!File.Exists(compiler) && !ChooseCompiler()) return;
-                using (var dialog = new SaveFileDialog { Title = EditorLanguage.T("Generar instalador"), Filter = EditorLanguage.T("Instalador de Windows") + "|*.exe",
-                    DefaultExt = "exe", FileName = recipe.Exe, OverwritePrompt = true })
-                {
-                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                    string target = dialog.FileName;
-                    if (string.Equals(target, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(target, compiler, StringComparison.OrdinalIgnoreCase))
-                        throw new IOException(EditorLanguage.T("Elige otro destino para conservar las herramientas de creación."));
-                    Rules.ExeName(Path.GetFileName(target));
-                    inputs["Exe"].Text = Path.GetFileName(target);
-                    Pull();
-                    busy = true; Enabled = false; UseWaitCursor = true; status.Text = EditorLanguage.T("Compilando con Inno Setup…");
-                    await Task.Run(() => Compiler.Build(recipe, compiler, target, s => {}));
-                    status.Text = EditorLanguage.T("Generado: ") + recipe.Exe;
-                    MessageBox.Show(this, target, EditorLanguage.T("Instalador generado"), MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-            }
-            catch (Exception ex) { status.Text = EditorLanguage.T("No se pudo generar el instalador."); View.Error(this, ex); }
-            finally { busy = false; Enabled = true; UseWaitCursor = false; }
         }
 
         void PreviewDetails(Form parent)

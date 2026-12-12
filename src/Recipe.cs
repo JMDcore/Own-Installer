@@ -56,11 +56,19 @@ namespace OwnInstaller
             return new JavaScriptSerializer { MaxJsonLength = Limit, RecursionLimit = 12 };
         }
 
-        public static Recipe Read(string path)
+        public static Recipe Read(string path) { return ReadDraft(path, false); }
+
+        public static Recipe ReadDraft(string path, bool forEditing)
         {
             if (new FileInfo(path).Length > Limit) throw new InvalidDataException("La receta supera los 16 MiB.");
             Recipe r = Serializer().Deserialize<Recipe>(File.ReadAllText(path, Encoding.UTF8));
-            Rules.Validate(r, true);
+            try { Rules.Validate(r, true); }
+            catch (InvalidDataException ex)
+            {
+                // A structurally valid draft can be opened to repair an individual step.
+                if (!forEditing || !ex.Data.Contains("StepIndex") ||
+                    !r.Steps.All(s => s != null && s.Kind != null && Rules.Types.ContainsKey(s.Kind))) throw;
+            }
             return r;
         }
 
@@ -132,34 +140,48 @@ namespace OwnInstaller
 
         public static void ValidateStep(Step s)
         {
-            Need(s != null && s.Kind != null && Types.ContainsKey(s.Kind), "El tipo de paso es desconocido.");
-            Need(!string.IsNullOrWhiteSpace(s.Label) && s.Label.Length <= 100 && !s.Label.Any(char.IsControl),
-                "Escribe una etiqueta de paso de hasta 100 caracteres en una línea.");
-            switch (s.Kind)
+            string field = "Kind";
+            try
             {
-                case "require":
-                    Need(s.Requirement == "x64" || s.Requirement == "net48", "Selecciona un requisito compatible.");
-                    break;
-                case "download":
-                    Uri uri = Https(s.Url);
-                    if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
-                        Need(Regex.IsMatch(uri.AbsolutePath, @"^/[^/]+/[^/]+/releases/download/(?!latest/)[^/]+/[^/]+$", RegexOptions.IgnoreCase),
-                            "Elige un archivo de una release de GitHub con etiqueta fija.");
-                    Need(Regex.IsMatch(s.Sha256 ?? "", @"\A[0-9A-Fa-f]{64}\z"), "El SHA-256 debe contener 64 dígitos hexadecimales.");
-                    Relative(s.Target);
-                    break;
-                case "copy":
-                case "unzip":
-                case "shortcut":
-                    Relative(s.Source); Relative(s.Target);
-                    Need(!s.Source.Replace('/', '\\').Equals(s.Target.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase), "Origen y destino deben ser distintos.");
-                    if (s.Kind == "shortcut") Need(s.Target.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase), "El acceso directo debe terminar en .lnk.");
-                    break;
-                case "powershell":
-                    Need(!string.IsNullOrWhiteSpace(s.Script) && s.Script.Length <= 256 * 1024 && !s.Script.Contains("\0"),
-                        "Incluye un script PowerShell de hasta 256 Ki caracteres.");
-                    break;
+                Need(s != null && s.Kind != null && Types.ContainsKey(s.Kind), "El tipo de paso es desconocido.");
+                field = "Label";
+                Need(!string.IsNullOrWhiteSpace(s.Label) && s.Label.Length <= 100 && !s.Label.Any(char.IsControl),
+                    "Escribe una etiqueta de paso de hasta 100 caracteres en una línea.");
+                switch (s.Kind)
+                {
+                    case "require":
+                        field = "Requirement";
+                        Need(s.Requirement == "x64" || s.Requirement == "net48", "Selecciona un requisito compatible.");
+                        break;
+                    case "download":
+                        field = "Url";
+                        Uri uri = Https(s.Url);
+                        if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
+                            Need(Regex.IsMatch(uri.AbsolutePath, @"^/[^/]+/[^/]+/releases/download/(?!latest/)[^/]+/[^/]+$", RegexOptions.IgnoreCase),
+                                "Elige un archivo de una release de GitHub con etiqueta fija.");
+                        field = "Sha256";
+                        Need(Regex.IsMatch(s.Sha256 ?? "", @"\A[0-9A-Fa-f]{64}\z"), "El SHA-256 debe contener 64 dígitos hexadecimales.");
+                        field = "Target";
+                        Relative(s.Target);
+                        break;
+                    case "copy":
+                    case "unzip":
+                    case "shortcut":
+                        field = "Source";
+                        Relative(s.Source);
+                        field = "Target";
+                        Relative(s.Target);
+                        Need(!s.Source.Replace('/', '\\').Equals(s.Target.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase), "Origen y destino deben ser distintos.");
+                        if (s.Kind == "shortcut") Need(s.Target.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase), "El acceso directo debe terminar en .lnk.");
+                        break;
+                    case "powershell":
+                        field = "Script";
+                        Need(!string.IsNullOrWhiteSpace(s.Script) && s.Script.Length <= 256 * 1024 && !s.Script.Contains("\0"),
+                            "Incluye un script PowerShell de hasta 256 Ki caracteres.");
+                        break;
+                }
             }
+            catch (InvalidDataException ex) { ex.Data["Field"] = field; throw; }
         }
 
         public static string FolderName(Recipe r)
@@ -177,15 +199,23 @@ namespace OwnInstaller
         {
             Need(r != null && r.Format == 1, "Formato de receta desconocido. Se requiere Format 1.");
             InstallerSkin.Find(r.Skin);
-            Metadata(r.Title, "Título"); Metadata(r.App, "Aplicación"); Segment(r.App);
-            if (!string.IsNullOrWhiteSpace(r.InstallFolder))
+            string field = "Title";
+            try
             {
-                Metadata(r.InstallFolder, "Carpeta de instalación");
-                Segment(r.InstallFolder);
+                Metadata(r.Title, "Título");
+                field = "App"; Metadata(r.App, "Aplicación"); Segment(r.App);
+                if (!string.IsNullOrWhiteSpace(r.InstallFolder))
+                {
+                    field = "InstallFolder"; Metadata(r.InstallFolder, "Carpeta de instalación");
+                    Segment(r.InstallFolder);
+                }
+                field = "Publisher"; Metadata(r.Publisher, "Editor");
+                field = "Exe"; ExeName(r.Exe);
+                field = "Version";
+                Need(Regex.IsMatch(r.Version ?? "", @"\A[0-9]{1,5}(\.[0-9]{1,5}){0,3}\z") &&
+                    r.Version.Split('.').All(v => int.Parse(v) <= 65535), "Usa de uno a cuatro números de versión entre 0 y 65535.");
             }
-            Metadata(r.Publisher, "Editor"); ExeName(r.Exe);
-            Need(Regex.IsMatch(r.Version ?? "", @"\A[0-9]{1,5}(\.[0-9]{1,5}){0,3}\z") &&
-                r.Version.Split('.').All(v => int.Parse(v) <= 65535), "Usa de uno a cuatro números de versión entre 0 y 65535.");
+            catch (InvalidDataException ex) { ex.Data["RecipeField"] = field; throw; }
             Need(r.Steps != null && r.Steps.Count <= 100 && (draft || r.Steps.Count != 0), "Incluye entre 1 y 100 pasos antes de exportar.");
             Need(r.Details == null || (r.Details.Length <= 8000 && !r.Details.Any(c => char.IsControl(c) && c != '\r' && c != '\n' && c != '\t')),
                 "El texto de Ver detalles admite hasta 8000 caracteres sin caracteres de control.");
@@ -196,7 +226,13 @@ namespace OwnInstaller
             for (int i = 0; i < r.Steps.Count; i++)
             {
                 try { ValidateStep(r.Steps[i]); }
-                catch (InvalidDataException ex) { throw new InvalidDataException("Paso " + (i + 1) + ". " + ex.Message); }
+                catch (InvalidDataException ex)
+                {
+                    var error = new InvalidDataException("Paso " + (i + 1) + ". " + ex.Message, ex);
+                    error.Data["StepIndex"] = i;
+                    error.Data["Field"] = ex.Data["Field"];
+                    throw error;
+                }
             }
         }
 

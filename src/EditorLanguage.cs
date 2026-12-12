@@ -13,6 +13,18 @@ namespace OwnInstaller
         static readonly Dictionary<string,string> english = new Dictionary<string,string>(StringComparer.Ordinal)
         {
             { "Destino: ", "Destination: " },
+            { "Compilación", "Build" },
+            { "Validando la receta…", "Validating recipe…" },
+            { "Empaquetando archivos…", "Packaging files…" },
+            { "Guardando el instalador…", "Saving installer…" },
+            { "Ver registro", "Show log" },
+            { "Ocultar registro", "Hide log" },
+            { "Mostrar en carpeta", "Show in folder" },
+            { "Volver a la receta", "Back to recipe" },
+            { "Editar paso {0}", "Edit step {0}" },
+            { "Corregir campo", "Edit field" },
+            { "Paso {0} · {1}", "Step {0} · {1}" },
+            { "El SHA-256 tiene {0} caracteres. Se esperaban 64.", "The SHA-256 has {0} characters. Expected 64." },
             { "&Archivo", "&File" },
             { "Nueva receta", "New recipe" },
             { "Abrir receta…", "Open recipe…" },

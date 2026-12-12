@@ -2,37 +2,44 @@
 
 [English](README.md)
 
-Editor para Windows que convierte una receta en un instalador con nombre, icono, tema y pasos propios. El destinatario solo necesita el EXE: pulsa **Instalar** y acepta el aviso de Windows si la receta requiere administrador.
+Con Own-Installer puedes preparar un `Setup.exe` para Windows. En el editor eliges qué pasos debe seguir la instalación y los guardas en una receta JSON. Inno Setup se encarga de compilarla. A quien vaya a instalar tu aplicación le basta con abrir el EXE.
 
-[![Demo de Own-Installer desde la edición de la receta y la selección del tema hasta la instalación en Windows](docs/demo/walkthrough.gif)](docs/demo/own-installer.mp4?raw=true)
+[![Creación e instalación de Atlas Notes en Windows](docs/demo/walkthrough.gif)](docs/demo/own-installer.mp4?raw=true)
 
-[Descargar la demo a resolución completa · MP4 · 33 segundos · subtítulos en español](docs/demo/own-installer.mp4?raw=true)
+En la demo se ve el recorrido de Atlas Notes, desde la receta hasta la nota de bienvenida que queda en la carpeta de instalación. [Ver el vídeo (33 segundos, con subtítulos en español)](docs/demo/own-installer.mp4?raw=true).
 
-## Cómo probarlo
+## Probarlo en Windows
 
-Si acabas de clonar el repositorio, ejecuta `Build.cmd` en Windows para crear `Own-Installer.exe` en la raíz.
+Abre PowerShell en la carpeta del repositorio y ejecuta:
 
-El editor se abre en inglés la primera vez. Para seguir esta guía en español, abre **English** en la esquina superior derecha y elige **Español**. La selección se recuerda al volver a abrir el editor. Los instaladores generados siguen en español.
+```powershell
+.\Build.cmd
+.\Own-Installer.exe
+```
 
-1. Abre **Own-Installer.exe**. En **Ejemplos**, carga **PowerShell sin descargas**. Solo crea una nota de prueba y no requiere administrador.
-2. En **Aspecto → Tema del instalador**, elige **Clásico**, **Arcade futurista**, **Formal** o **Crypto**. El tema se guarda con la receta. Si añades una imagen propia, sustituye a la ilustración del tema, pero conserva sus colores y tipografía.
-3. Abre **Vista previa** o pulsa **Generar EXE**. Los EXE que ya tenías no cambian: vuelve a generarlos si quieres otro tema.
-4. Abre el EXE generado. Pulsa **Cambiar carpeta…** y elige una carpeta vacía de pruebas. Instala y comprueba que aparece **bienvenida.txt**. Si ejecutas otra vez el mismo EXE en esa carpeta, debe indicar **Ya está instalado**.
+Necesitas .NET Framework 4.8 para el editor e Inno Setup para generar el instalador. La versión de Inno Setup probada es la 6.7.4. Si el editor no encuentra el compilador, abre **Compilador…** y selecciona `ISCC.exe`. Si usas una copia portátil, también puedes indicar la ruta completa en `OWN_INSTALLER_ISCC` antes de abrir el editor.
 
-![Galería de los cuatro temas con Arcade seleccionado y su vista de bienvenida](docs/appearance.png)
+La primera vez verás el editor en inglés. Arriba a la derecha, pulsa **English** y elige **Español**. El asistente que recibe el usuario está en español.
 
-## Para tus propias recetas
+Para la primera prueba, abre **Ejemplos → PowerShell sin descargas**. La receta escribe un archivo de texto. Puedes leer el script en **Vista previa**, elegir un tema en **Aspecto** y pulsar **Generar EXE…**.
 
-- **Identidad** controla el nombre de la app, la carpeta y los permisos. Si dejas vacía la carpeta, usa el nombre de la aplicación. Pide administrador solo si algún paso lo necesita. En los instaladores con administrador, la carpeta no se elige desde el asistente.
-- Usa **Textos → Texto de Ver detalles** si quieres explicar qué va a instalarse. Si lo dejas vacío, no aparece ese botón.
-- Para una descarga, usa una versión fija y una URL HTTPS con SHA-256. Para PowerShell avanzado, revisa y empaqueta el script. Importar o compilar no lo ejecuta. Al pulsar **Instalar**, no se abre una terminal. Si Windows tiene la restricción predeterminada y ninguna política explícita, se usa RemoteSigned solo para ese proceso. Las directivas y las políticas explícitas se respetan.
-- La baliza `.own-installer.receipt` se guarda en el destino tras terminar todos los pasos. Si existe y coincide, no repite. Si falta y ya hay archivos, el instalador no los toca por defecto. La reinstalación opcional requiere confirmación y un script preparado para repetirse.
-- Si algo falla, el asistente indica dónde quedó el registro. Esta versión no desinstala ni revierte cambios de scripts.
+Abre ese EXE, pulsa **Cambiar carpeta…** y elige una carpeta vacía. Al pulsar **Instalar**, aparecerá `bienvenida.txt` con el texto «Bienvenida a Own-Installer.». Si vuelves a abrir el instalador y eliges la misma carpeta, verás **Ya está instalado**.
 
-## Compilación y pruebas
+## Las recetas
 
-El editor requiere Windows y .NET Framework 4.8. Para generar instaladores necesitas Inno Setup 6.7.4; solo el creador lo necesita. Si no se detecta automáticamente, selecciona su `ISCC.exe` en el editor. Si usas un compilador portátil, puedes definir la variable de entorno `OWN_INSTALLER_ISCC` con la ruta completa a `ISCC.exe` antes de abrir el editor o iniciar las pruebas. `Build.cmd` recompila el editor.
+La [receta de ripgrep](recetas/GitHub%20-%20ripgrep.json) descarga una versión concreta de GitHub. La [de Go portátil](recetas/Web%20-%20Go%20port%C3%A1til.json) comprueba el equipo antes de descargar el ZIP. Puedes abrirlas en el editor para ver la dirección de descarga, el SHA-256 esperado y dónde se extraen los archivos.
 
-Ejecuta `tests\Verify.ps1` desde PowerShell 7.4 o posterior **sin elevar** para compilar y probar. Usa `-Https` si quieres incluir la descarga de prueba de texto y el rechazo de un SHA-256 incorrecto. `tests\WizardPresentation.ps1` comprueba el recorrido del asistente. Los resultados se guardan en `tests\runs`.
+Cada descarga necesita una URL HTTPS y su SHA-256. Los scripts de PowerShell quedan dentro del EXE y se ejecutan cuando el usuario pulsa **Instalar**. Puedes revisarlos y modificarlos antes de compilar. En la receta también decides si hacen falta permisos de administrador.
 
-Para una demo de portfolio, graba la misma receta con **Arcade futurista** y **Formal**. Salta del selector a los dos instaladores y termina mostrando el archivo creado y el aviso al repetir. No necesitas usar una cuenta ni descargar herramientas de terceros para grabarla.
+Al terminar, el instalador guarda `.own-installer.receipt` en la carpeta de destino. Si encuentra archivos pero falta esa marca, se detiene por defecto. Esta versión no incluye desinstalador ni deshace los cambios que haya hecho un script.
+
+## Pruebas
+
+Con Inno Setup disponible, ejecuta estas dos pruebas desde PowerShell 7.4 o posterior, sin permisos de administrador:
+
+```powershell
+.\tests\Verify.ps1
+.\tests\WizardPresentation.ps1
+```
+
+`Verify.ps1` genera instaladores de prueba y los ejecuta dentro de `tests/runs/`. Añade `-Https` para probar una descarga real y el rechazo de un SHA-256 incorrecto. El segundo script comprueba la plantilla del asistente.

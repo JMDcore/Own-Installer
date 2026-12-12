@@ -100,6 +100,7 @@ namespace OwnInstaller
         readonly Dictionary<string, TextBox> boxes = new Dictionary<string, TextBox>();
         readonly ComboBox requirement = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
         readonly string[] kinds = Rules.Types.Keys.ToArray();
+        readonly Label validation = View.Text("",9);
         public Step Value { get; private set; }
 
         public StepDialog(Step current)
@@ -107,9 +108,9 @@ namespace OwnInstaller
             Text = current == null ? EditorLanguage.T("Añadir paso") : EditorLanguage.T("Editar paso");
             Font = new Font("Segoe UI", 10); BackColor = Color.White; ForeColor = View.Ink;
             StartPosition = FormStartPosition.CenterParent; MinimumSize = new Size(530, 500); Size = new Size(650, 575);
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 1, RowCount = 6 };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 1, RowCount = 7 };
             for (int i = 0; i < 4; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(layout);
             var heading = new Label { Text = Text, Dock = DockStyle.Top, Height = 60,
                 Padding = new Padding(18,13,12,8), BackColor = Color.FromArgb(23,61,65), ForeColor = Color.White,
@@ -122,7 +123,9 @@ namespace OwnInstaller
             var save = View.Button(EditorLanguage.T("Guardar paso"), (s, e) => Save(), true);
             var cancel = View.Button(EditorLanguage.T("Cancelar"), (s, e) => Close()); cancel.DialogResult = DialogResult.Cancel;
             buttons.Controls.Add(save); buttons.Controls.Add(cancel); CancelButton = cancel;
-            layout.Controls.Add(buttons, 0, 5);
+            validation.Visible = false; validation.ForeColor = Color.FromArgb(153,58,42);
+            layout.Controls.Add(validation,0,5);
+            layout.Controls.Add(buttons, 0, 6);
             requirement.Items.AddRange(new [] { "Windows x64 (AMD64)", ".NET Framework 4.8" });
             requirement.SelectedIndex = current != null && current.Requirement == "net48" ? 1 : 0;
             foreach (var k in kinds) kind.Items.Add(EditorLanguage.T(Rules.Types[k]));
@@ -159,6 +162,7 @@ namespace OwnInstaller
 
         void ShowFields()
         {
+            validation.Visible = false;
             fields.SuspendLayout();
             fields.Controls.Clear(); fields.RowStyles.Clear(); fields.RowCount = 0;
             string k = kinds[kind.SelectedIndex];
@@ -197,6 +201,23 @@ namespace OwnInstaller
 
         string Get(string field) { return boxes[field].Text.Trim(); }
 
+        internal void FocusField(string field)
+        {
+            TextBox box;
+            Control control = boxes.TryGetValue(field,out box) ? (Control)box :
+                field == "Requirement" ? (Control)requirement : field == "Kind" ? (Control)kind : label;
+            control.Focus();
+            if (control is TextBox) ((TextBox)control).SelectAll();
+        }
+
+        internal static string FieldError(Exception error, string field, string hash)
+        {
+            int length = (hash ?? "").Length;
+            if (field == "Sha256" && length != 64)
+                return string.Format(EditorLanguage.T("El SHA-256 tiene {0} caracteres. Se esperaban 64."),length);
+            return EditorLanguage.Error(error.Message);
+        }
+
         void Save()
         {
             try
@@ -210,6 +231,13 @@ namespace OwnInstaller
                     default: value.Source = Get("Source"); value.Target = Get("Target"); break;
                 }
                 Rules.ValidateStep(value); Value = value; DialogResult = DialogResult.OK;
+            }
+            catch (InvalidDataException ex)
+            {
+                string field = (string)ex.Data["Field"];
+                validation.Text = FieldError(ex,field,field == "Sha256" ? Get("Sha256") : null);
+                validation.Visible = true;
+                FocusField(field ?? "Label");
             }
             catch (Exception ex) { View.Error(this, ex); }
         }

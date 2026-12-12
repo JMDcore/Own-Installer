@@ -77,6 +77,19 @@ class Smoke
             string project = Path.GetFullPath(args[0]);
             string test = Path.GetFullPath(args[1]);
             CheckSkins(project, test);
+            string sample = Path.Combine(project, "recetas", "Web - Go portátil.json");
+            var web = ProjectFile.Read(sample);
+            string invalidDraft = Path.Combine(test, "sha-incompleto.json");
+            var digest = web.Steps[1].Sha256;
+            File.WriteAllText(invalidDraft, File.ReadAllText(sample).Replace(digest,digest.Substring(1)));
+            Reject(() => ProjectFile.Read(invalidDraft), "El motor rechaza un borrador con SHA-256 incompleto.");
+            var editable = ProjectFile.ReadDraft(invalidDraft,true);
+            try { Rules.Validate(editable); throw new Exception("Se aceptó el SHA-256 incompleto."); }
+            catch (InvalidDataException ex)
+            {
+                Check((int)ex.Data["StepIndex"] == 1 && (string)ex.Data["Field"] == "Sha256",
+                    "El editor puede dirigir la corrección al SHA-256 del segundo paso.");
+            }
             Recipe r = ProjectFile.Read(Path.Combine(project, "recetas", "Demo local.json"));
             string saved = Path.Combine(test, "receta.json");
             ProjectFile.Save(saved, r);
