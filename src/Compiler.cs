@@ -11,9 +11,10 @@ namespace OwnInstaller
         public static string Detect()
         {
             string[] candidates = {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), @"InstallerStudio\tools\InnoSetup\ISCC.exe"),
+                Environment.GetEnvironmentVariable("OWN_INSTALLER_ISCC"),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Inno Setup 6\ISCC.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Inno Setup 6\ISCC.exe")
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Inno Setup 6\ISCC.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), @"InstallerStudio\tools\InnoSetup\ISCC.exe")
             };
             return candidates.FirstOrDefault(File.Exists) ?? "";
         }

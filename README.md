@@ -1,26 +1,47 @@
 # Own-Installer
 
-Editor para Windows que convierte una receta en un instalador con nombre, icono, tema y pasos propios. El destinatario solo necesita el EXE: pulsa **Instalar** y acepta el aviso de Windows si la receta requiere administrador.
+[Español](README.es.md)
 
-## Cómo probarlo
+Build a Windows installer from a JSON recipe. Choose a welcome screen, define the installation steps, and export a standalone setup executable with Inno Setup. The recipient opens the EXE, sees installation progress, and gets a UAC prompt if the recipe requires administrator privileges.
 
-1. Abre **Own-Installer.exe**. En **Ejemplos**, carga **PowerShell sin descargas**. Solo crea una nota de prueba y no requiere administrador.
-2. En **Aspecto → Tema del instalador**, elige **Clásico**, **Arcade futurista**, **Formal** o **Crypto**. El tema se guarda con la receta. Si añades una imagen propia, sustituye a la ilustración del tema, pero conserva sus colores y tipografía.
-3. Abre **Vista previa** o pulsa **Generar EXE**. Los EXE que ya tenías no cambian: vuelve a generarlos si quieres otro tema.
-4. Abre el EXE generado. Pulsa **Cambiar carpeta…** y elige una carpeta vacía de pruebas. Instala y comprueba que aparece **bienvenida.txt**. Si ejecutas otra vez el mismo EXE en esa carpeta, debe indicar **Ya está instalado**.
+![The theme gallery with Futuristic arcade selected and the recipe welcome screen on the right](docs/appearance.png)
 
-## Para tus propias recetas
+## Build the editor
 
-- **Identidad** controla el nombre de la app, la carpeta y los permisos. Si dejas vacía la carpeta, usa el nombre de la aplicación. Pide administrador solo si algún paso lo necesita. En los instaladores con administrador, la carpeta no se elige desde el asistente.
-- Usa **Textos → Texto de Ver detalles** si quieres explicar qué va a instalarse. Si lo dejas vacío, no aparece ese botón.
-- Para una descarga, usa una versión fija y una URL HTTPS con SHA-256. Para PowerShell avanzado, revisa y empaqueta el script. Importar o compilar no lo ejecuta. Al pulsar **Instalar**, no se abre una terminal. Si Windows tiene la restricción predeterminada y ninguna política explícita, se usa RemoteSigned solo para ese proceso. Las directivas y las políticas explícitas se respetan.
-- La baliza `.own-installer.receipt` se guarda en el destino tras terminar todos los pasos. Si existe y coincide, no repite. Si falta y ya hay archivos, el instalador no los toca por defecto. La reinstalación opcional requiere confirmación y un script preparado para repetirse.
-- Si algo falla, el asistente indica dónde quedó el registro. Esta versión no desinstala ni revierte cambios de scripts.
+On Windows with .NET Framework 4.8, run the following from the repository root in PowerShell.
 
-## Compilación y pruebas
+```powershell
+.\Build.cmd
+.\Own-Installer.exe
+```
 
-El editor requiere Windows y .NET Framework 4.8. Para generar instaladores necesitas Inno Setup 6.7.4; solo el creador lo necesita. Si no se detecta automáticamente, selecciona su `ISCC.exe` en el editor. `Build.cmd` recompila el editor.
+To export installers, the creator also needs **Inno Setup**. This project has been tested with **6.7.4**. If the editor does not find the compiler, use **Compiler…** to select `ISCC.exe`. For a portable installation, you can set the environment variable `OWN_INSTALLER_ISCC` to the full executable path before starting the editor or running tests.
 
-Ejecuta `tests\Verify.ps1` desde PowerShell 7 **sin elevar** para compilar y probar. Usa `-Https` si quieres incluir la descarga de prueba de texto y el rechazo de un SHA-256 incorrecto. `tests\WizardPresentation.ps1` comprueba el recorrido del asistente. Los resultados se guardan en `tests\runs`.
+## Try a local installation
 
-Para una demo de portfolio, graba la misma receta con **Arcade futurista** y **Formal**. Salta del selector a los dos instaladores y termina mostrando el archivo creado y el aviso al repetir. No necesitas usar una cuenta ni descargar herramientas de terceros para grabarla.
+1. Open **Examples → Offline PowerShell**. This recipe writes a welcome note to the chosen folder and runs as the current user.
+2. Open **Appearance**, pick a theme, and check the welcome screen. Use **Preview** to review the installation steps and the bundled script.
+3. Choose **Build EXE…** and save the installer. Open it, select **Cambiar carpeta…**, choose an empty test folder, and click **Instalar**.
+4. Open `bienvenida.txt` in that folder. Run the same setup again to see the **Ya está instalado** message.
+
+The editor starts in English. Use the language selector in the upper-right corner to switch to Spanish. The generated installer uses Spanish.
+
+## Write a recipe
+
+- **Identity** sets the window title, application name, version, publisher, EXE filename, target folder and privileges.
+- **Installation steps** supports system checks, HTTPS downloads with a required SHA-256 digest, ZIP extraction, file copying, shortcuts and bundled PowerShell scripts. GitHub downloads must reference a fixed release tag. The [example recipes](recetas/) cover a GitHub release, a vendor download with prerequisites, and an offline script.
+- **Appearance** offers four themes, an optional EXE icon and a custom welcome image. **Text** adds a description the recipient can open before installing.
+- **File → Save** stores the recipe for later editing. Review bundled scripts before distributing a recipe. They execute during installation with the permissions selected by its author.
+
+A matching installation receipt prevents repeated execution. If a folder already contains files and its receipt is missing, setup stops by default. Recipes can explicitly allow a confirmed reinstall for repeatable scripts. This version has no uninstaller or script rollback.
+
+## Run the tests
+
+Use **PowerShell 7.4 or newer**, running as a normal user, with the Inno Setup compiler available.
+
+```powershell
+.\tests\Verify.ps1
+.\tests\WizardPresentation.ps1
+```
+
+The first command builds the editor and installs harmless test recipes under `tests/runs/`. It checks theme packaging, repeat installations and failure handling. The second checks the wizard template. Add `-Https` to the first command to include the network download and digest mismatch tests.

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -17,12 +17,12 @@ namespace OwnInstaller
             using (var output = File.Create(path)) stream.CopyTo(output);
         }
 
-        public static string Describe(Step s)
+        public static string Describe(Step s, string destination = "Destino: ")
         {
             switch (s.Kind)
             {
                 case "require": return s.Requirement == "x64" ? "Windows x64 (AMD64)" : ".NET Framework 4.8";
-                case "download": return s.Url + Environment.NewLine + "SHA-256: " + s.Sha256 + Environment.NewLine + "Destino: " + s.Target;
+                case "download": return s.Url + Environment.NewLine + "SHA-256: " + s.Sha256 + Environment.NewLine + destination + s.Target;
                 case "powershell": return s.Script;
                 default: return s.Source + "  →  " + s.Target;
             }

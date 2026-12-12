@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace OwnInstaller
 {
-    internal sealed class Editor : Form
+    internal sealed partial class Editor : Form
     {
         Recipe recipe;
         string path;
@@ -16,7 +16,7 @@ namespace OwnInstaller
         bool loading, dirty, busy;
         readonly Dictionary<string, TextBox> inputs = new Dictionary<string, TextBox>();
         readonly CheckBox admin = new CheckBox { Text = "Requiere administrador (UAC)", AutoSize = true };
-        readonly CheckBox repair = new CheckBox { Text = "Permitir reinstalar si falta la baliza", AutoSize = true };
+        readonly CheckBox repair = new CheckBox { Text = "Permitir reinstalar si falta el registro de instalación", AutoSize = true };
         readonly ListView steps = new ListView { View = System.Windows.Forms.View.Details, FullRowSelect = true,
             MultiSelect = false, HideSelection = false, Dock = DockStyle.Fill, HeaderStyle = ColumnHeaderStyle.Nonclickable };
         readonly TextBox detail = View.Area(true);
@@ -25,8 +25,7 @@ namespace OwnInstaller
         readonly Label fileName = View.Text("Receta nueva", 11);
         readonly Label iconName = View.Text("", 9);
         readonly Label imageName = View.Text("", 9);
-        readonly ComboBox skinPicker = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
-        readonly PictureBox art = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Dock = DockStyle.Fill, BackColor = Color.WhiteSmoke };
+        readonly Dictionary<InstallerSkin,ThemeTile> skinChoices = new Dictionary<InstallerSkin,ThemeTile>();
         readonly List<Button> actionButtons = new List<Button>();
         ToolStripMenuItem samples;
 
@@ -44,13 +43,13 @@ namespace OwnInstaller
 
         public Editor()
         {
-            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            Icon = Icon.ExtractAssociatedIcon(typeof(Editor).Assembly.Location);
             Font = new Font("Segoe UI", 10); ForeColor = View.Ink; BackColor = Color.FromArgb(245, 247, 248);
             AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.CenterScreen;
-            Size = new Size(1080, 735); MinimumSize = new Size(860, 620);
+            MinimumSize = new Size(800, 570); Size = new Size(Math.Min(1180, Screen.PrimaryScreen.WorkingArea.Width), Math.Min(800, Screen.PrimaryScreen.WorkingArea.Height));
             var menu = new MenuStrip { BackColor = Color.White };
             var file = new ToolStripMenuItem("&Archivo"); menu.Items.Add(file);
-            MenuItem(file, "Nueva receta", Keys.Control | Keys.N, (s, e) => { if (CanLeave()) LoadRecipe(Recipe.Blank(), null); });
+            MenuItem(file, "Nueva receta", Keys.Control | Keys.N, (s, e) => { if (CanLeave()) LoadRecipe(NewRecipe(), null); });
             MenuItem(file, "Abrir receta…", Keys.Control | Keys.O, (s, e) => Browse());
             MenuItem(file, "Guardar", Keys.Control | Keys.S, (s, e) => Save(false));
             MenuItem(file, "Guardar como…", Keys.Control | Keys.Shift | Keys.S, (s, e) => Save(true));
@@ -63,97 +62,71 @@ namespace OwnInstaller
             menu.Items.Add("Compilador…", null, (s, e) => ChooseCompiler());
             MainMenuStrip = menu;
 
-            var body = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, Padding = new Padding(15, 8, 15, 10) };
-            body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            body.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var header = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(0, 1, 0, 7) };
-            header.Controls.Add(View.Text("Own-Installer", 19, true));
-            fileName.Margin = new Padding(16, 15, 3, 0); fileName.ForeColor = View.Muted; header.Controls.Add(fileName);
-            body.Controls.Add(header, 0, 0);
-            var columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36)); columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64));
-            var tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(14, 6), Margin = new Padding(0, 0, 10, 0) };
-            var identity = new TabPage("Identidad") { BackColor = Color.White, AutoScroll = true };
-            var appearance = new TabPage("Aspecto") { BackColor = Color.White };
-            var texts = new TabPage("Textos") { BackColor = Color.White };
-            tabs.TabPages.Add(identity); tabs.TabPages.Add(appearance); tabs.TabPages.Add(texts);
-            var textPanel = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, Dock = DockStyle.Fill, Padding = new Padding(12) };
-            textPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            textPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            textPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            textPanel.Controls.Add(View.Text("Texto de Ver detalles", 11, true), 0, 0);
-            textPanel.Controls.Add(View.Text("Opcional. Si lo dejas vacío, el instalador no mostrará el botón.", 9), 0, 1);
-            recipientDetails.MaxLength = 8000;
-            recipientDetails.Font = new Font("Segoe UI", 10);
-            recipientDetails.WordWrap = true; recipientDetails.ScrollBars = ScrollBars.Vertical;
-            recipientDetails.TextChanged += (s, e) => Changed();
-            textPanel.Controls.Add(recipientDetails, 0, 2);
-            texts.Controls.Add(textPanel);
-            var form = new TableLayoutPanel { ColumnCount = 1, Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(12) };
-            identity.Controls.Add(form);
-            Input(form, "Title", "Título de la ventana"); Input(form, "App", "Nombre de la aplicación");
-            Input(form, "InstallFolder", "Carpeta de instalación (opcional)");
-            form.Controls.Add(View.Text("En blanco: usa el nombre de la aplicación.", 9));
-            Input(form, "Exe", "Nombre del instalador (.exe)"); Input(form, "Version", "Versión"); Input(form, "Publisher", "Editor");
-            admin.Margin = new Padding(3, 14, 3, 5); admin.CheckedChanged += (s, e) => Changed(); form.Controls.Add(admin);
-            repair.Margin = new Padding(3, 5, 3, 4); repair.CheckedChanged += (s, e) => Changed(); form.Controls.Add(repair);
-            form.Controls.Add(View.Text("Solo PowerShell preparado para repetirse.", 9));
-            Appearance(appearance); columns.Controls.Add(tabs, 0, 0); columns.Controls.Add(StepPanel(), 1, 0);
-            body.Controls.Add(columns, 0, 1);
-
-            var footer = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Padding = new Padding(0, 7, 0, 0) };
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            status.Anchor = AnchorStyles.Left; status.AutoEllipsis = true; status.MaximumSize = new Size(460, 45);
-            footer.Controls.Add(status, 0, 0);
-            var actions = View.Row();
-            actions.WrapContents = false;
-            actions.Controls.Add(View.Button("Guardar receta", (s, e) => Save(false)));
-            actions.Controls.Add(View.Button("Vista previa", (s, e) => Preview()));
-            actions.Controls.Add(View.Button("Generar EXE…", async (s, e) => await Export(), true));
-            footer.Controls.Add(actions, 1, 0); body.Controls.Add(footer, 0, 2);
-            Controls.Add(body); Controls.Add(menu);
+            BuildWorkspace(menu);
+            EditorLanguage.BindControls(this, languageUpdates);
+            foreach (ToolStripMenuItem item in menu.Items) BindMenu(item);
+            foreach (ColumnHeader column in steps.Columns)
+                EditorLanguage.Bind(column.Text, v => column.Text = v, languageUpdates);
+            languageMenu.Alignment = ToolStripItemAlignment.Right;
+            languageMenu.DropDownItems.Add("English", null, (s,e) => ChangeLanguage(false));
+            languageMenu.DropDownItems.Add("Español", null, (s,e) => ChangeLanguage(true));
+            menu.Items.Add(languageMenu);
+            UpdateLanguage();
             FormClosing += (s, e) => { if (busy || !CanLeave()) e.Cancel = true; };
-            LoadRecipe(Recipe.Blank(), null);
+            LoadRecipe(NewRecipe(), null);
+        }
+
+        int activePage;
+        readonly ToolStripMenuItem languageMenu = new ToolStripMenuItem();
+        readonly List<Action> languageUpdates = new List<Action>();
+
+        static Recipe NewRecipe()
+        {
+            var blank = Recipe.Blank();
+            blank.Title = EditorLanguage.T(blank.Title);
+            blank.App = EditorLanguage.T(blank.App);
+            blank.Publisher = EditorLanguage.T(blank.Publisher);
+            return blank;
+        }
+
+        void BindMenu(ToolStripMenuItem item)
+        {
+            EditorLanguage.Bind(item.Text, v => item.Text = v, languageUpdates);
+            foreach (ToolStripMenuItem child in item.DropDownItems) BindMenu(child);
+        }
+
+        void ChangeLanguage(bool spanish)
+        {
+            try { EditorLanguage.Select(spanish); }
+            catch (IOException ex) { View.Error(this, ex); }
+            catch (UnauthorizedAccessException ex) { View.Error(this, ex); }
+            UpdateLanguage();
+        }
+
+        void UpdateLanguage()
+        {
+            foreach (var update in languageUpdates) update();
+            bool spanish = EditorLanguage.Spanish;
+            languageMenu.Text = spanish ? "Español" : "English";
+            languageMenu.AccessibleName = spanish ? "Idioma del editor" : "Editor language";
+            ((ToolStripMenuItem)languageMenu.DropDownItems[0]).Checked = !spanish;
+            ((ToolStripMenuItem)languageMenu.DropDownItems[1]).Checked = spanish;
+            foreach (var pair in skinChoices)
+                pair.Value.AccessibleName = (spanish ? "Tema " : "Theme ") + pair.Value.Text;
+            pageTitle.Text = navigation[activePage].Text;
+            UpdateCompiler();
+            if (recipe != null)
+            {
+                Caption();
+                ShowAssets();
+                RefreshSteps(Selected);
+                status.Text = "";
+            }
         }
 
         static void MenuItem(ToolStripMenuItem parent, string text, Keys keys, EventHandler click)
         {
             parent.DropDownItems.Add(new ToolStripMenuItem(text, null, click) { ShortcutKeys = keys });
-        }
-
-        void Input(TableLayoutPanel form, string key, string title)
-        {
-            form.Controls.Add(View.Text(title));
-            var input = new TextBox { Dock = DockStyle.Top, MaxLength = 100 };
-            input.TextChanged += (s, e) => Changed(); inputs[key] = input; form.Controls.Add(input);
-        }
-
-        void Appearance(TabPage tab)
-        {
-            var box = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 9 };
-            for (int i = 0; i < 8; i++) box.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            box.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); tab.Controls.Add(box);
-            box.Controls.Add(View.Text("Tema del instalador", 11, true), 0, 0);
-            skinPicker.AccessibleName = "Tema del instalador";
-            skinPicker.Items.AddRange(InstallerSkin.All);
-            box.Controls.Add(skinPicker, 0, 1);
-            skinPicker.SelectedIndexChanged += (sender, args) => {
-                var skin = skinPicker.SelectedItem as InstallerSkin;
-                if (loading || skin == null) return;
-                recipe.Skin = skin.Id;
-                ShowAssets(); Changed();
-            };
-            for (int i = 0; i < 2; i++)
-            {
-                bool icon = i == 0;
-                box.Controls.Add(View.Text(icon ? "Icono del EXE" : "Imagen de bienvenida", 11, true), 0, i * 3 + 2);
-                box.Controls.Add(icon ? iconName : imageName, 0, i * 3 + 3);
-                var buttons = View.Row();
-                buttons.Controls.Add(View.Button("Elegir…", (s, e) => PickAsset(icon)));
-                buttons.Controls.Add(View.Button("Quitar", (s, e) => SetAsset(icon, null)));
-                box.Controls.Add(buttons, 0, i * 3 + 4);
-            }
-            box.Controls.Add(art, 0, 8);
         }
 
         Control StepPanel()
@@ -163,12 +136,16 @@ namespace OwnInstaller
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); panel.RowStyles.Add(new RowStyle(SizeType.Percent, 56));
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent, 44));
-            panel.Controls.Add(View.Text("Pasos de instalación", 13, true), 0, 0);
-            steps.Columns.Add("Orden", 56); steps.Columns.Add("Nombre", 250); steps.Columns.Add("Tipo", 145);
-            steps.SizeChanged += (s, e) => steps.Columns[1].Width = Math.Max(95, steps.ClientSize.Width - 222);
+            panel.Controls.Add(View.Text("Orden de ejecución", 12, true), 0, 0);
+            steps.BorderStyle = BorderStyle.FixedSingle;
+            ConfigureStepList();
+            steps.Columns.Add("Orden", 72); steps.Columns.Add("Nombre", 250); steps.Columns.Add("Tipo", 180);
+            steps.SizeChanged += (s, e) => steps.Columns[1].Width = Math.Max(95, steps.ClientSize.Width - 274);
             steps.SelectedIndexChanged += (s, e) => UpdateSelection();
             steps.DoubleClick += (s, e) => Edit(false);
-            panel.Controls.Add(steps, 0, 1);
+            var stepContent = new Panel { Dock = DockStyle.Fill };
+            stepContent.Controls.Add(steps); stepContent.Controls.Add(emptySteps);
+            panel.Controls.Add(stepContent, 0, 1);
             var buttons = View.Row();
             buttons.Controls.Add(View.Button("Añadir paso", (s, e) => Edit(true), true));
             actionButtons.Add(View.Button("Editar", (s, e) => Edit(false)));
@@ -191,12 +168,12 @@ namespace OwnInstaller
 
         void PickAsset(bool icon)
         {
-            using (var dlg = new OpenFileDialog { Filter = icon ? "Icono de Windows|*.ico" : "Imágenes|*.png;*.jpg;*.jpeg;*.bmp" })
+            using (var dlg = new OpenFileDialog { Filter = icon ? EditorLanguage.T("Icono de Windows") + "|*.ico" : EditorLanguage.T("Imágenes") + "|*.png;*.jpg;*.jpeg;*.bmp" })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
-                    if (new FileInfo(dlg.FileName).Length > 4 * 1024 * 1024) throw new InvalidDataException("La imagen supera 4 MiB.");
+                    if (new FileInfo(dlg.FileName).Length > 4 * 1024 * 1024) throw new InvalidDataException(EditorLanguage.T("La imagen supera 4 MiB."));
                     var bytes = File.ReadAllBytes(dlg.FileName);
                     using (var input = new MemoryStream(bytes))
                     {
@@ -217,13 +194,15 @@ namespace OwnInstaller
 
         void ShowAssets()
         {
-            iconName.Text = string.IsNullOrEmpty(recipe.Icon) ? "Icono de Inno Setup" : "Icono personalizado incluido";
+            banner.SetIcon(recipe.Icon);
+            iconName.Text = string.IsNullOrEmpty(recipe.Icon) ? EditorLanguage.T("Icono de Inno Setup") : EditorLanguage.T("Icono personalizado incluido");
             var skin = InstallerSkin.Find(recipe.Skin);
             imageName.Text = string.IsNullOrEmpty(recipe.Image)
-                ? (skin.Id == "classic" ? "Imagen de Inno Setup" : "Ilustración del tema " + skin.Name)
-                : "Imagen propia. Quitar para usar la del tema.";
-            art.BackColor = ColorTranslator.FromHtml(skin.Background);
-            Image previous = art.Image; art.Image = Generation.WelcomeArt(recipe); if (previous != null) previous.Dispose();
+                ? (skin.Id == "classic" ? EditorLanguage.T("Imagen de Inno Setup") : EditorLanguage.T("Ilustración del tema ") + EditorLanguage.T(skin.Name))
+                : EditorLanguage.T("Imagen propia. Quitar para usar la del tema.");
+            welcomeSample.SetTheme(skin,skinChoices[skin].Sample,recipe);
+            removeIcon.Enabled = !string.IsNullOrEmpty(recipe.Icon);
+            removeImage.Enabled = !string.IsNullOrEmpty(recipe.Image);
         }
 
         void LoadRecipe(Recipe next, string filename)
@@ -237,14 +216,14 @@ namespace OwnInstaller
             try
             {
                 recipe = next; path = filename; dirty = false;
-                skinPicker.SelectedItem = InstallerSkin.Find(recipe.Skin);
+                skinChoices[InstallerSkin.Find(recipe.Skin)].Checked = true;
                 inputs["Title"].Text = recipe.Title; inputs["App"].Text = recipe.App; inputs["Exe"].Text = recipe.Exe;
                 inputs["InstallFolder"].Text = recipe.InstallFolder ?? "";
                 inputs["Version"].Text = recipe.Version; inputs["Publisher"].Text = recipe.Publisher; admin.Checked = recipe.Admin;
                 repair.Checked = recipe.AllowRepair;
                 recipientDetails.Text = View.WindowsLines(recipe.Details ?? "");
                 ShowAssets(); RefreshSteps(0); Caption();
-                status.Text = recipe.Steps.Count == 0 ? "Añade un paso o abre una receta en Ejemplos." : "Receta cargada.";
+                status.Text = recipe.Steps.Count == 0 ? EditorLanguage.T("Añade un paso o abre una receta en Ejemplos.") : EditorLanguage.T("Receta cargada.");
             }
             finally { loading = false; }
         }
@@ -260,8 +239,17 @@ namespace OwnInstaller
 
         void Caption()
         {
-            fileName.Text = (path == null ? "Receta nueva" : Path.GetFileName(path)) + (dirty ? "  •  Sin guardar" : "");
+            fileName.Text = (path == null ? EditorLanguage.T("Receta nueva") : Path.GetFileName(path)) + (dirty ? EditorLanguage.T("  •  Sin guardar") : "");
             Text = fileName.Text + " | Own-Installer";
+            banner.Title = inputs["App"].Text;
+            welcomeSample.AppName = inputs["App"].Text;
+            welcomeSample.WindowTitle = inputs["Title"].Text;
+            welcomeSample.Admin = admin.Checked;
+            welcomeSample.HasDetails = !string.IsNullOrWhiteSpace(recipientDetails.Text);
+            welcomeSample.HasScript = recipe.Steps.Any(step => step.Kind == "powershell");
+            welcomeSample.Invalidate();
+            banner.Metadata = inputs["Exe"].Text + EditorLanguage.T("   ·   Versión ") + inputs["Version"].Text + "   ·   " + recipe.Steps.Count + (recipe.Steps.Count == 1 ? EditorLanguage.T(" paso") : EditorLanguage.T(" pasos"));
+            banner.Invalidate();
         }
         void Changed() { if (!loading) { dirty = true; Caption(); status.Text = ""; } }
 
@@ -272,9 +260,11 @@ namespace OwnInstaller
             steps.BeginUpdate(); steps.Items.Clear();
             for (int i = 0; i < recipe.Steps.Count; i++)
             {
-                Step s = recipe.Steps[i]; steps.Items.Add(new ListViewItem(new [] { (i + 1).ToString(), s.Label, Rules.Types[s.Kind] }));
+                Step s = recipe.Steps[i]; steps.Items.Add(new ListViewItem(new [] { (i + 1).ToString(), s.Label, EditorLanguage.T(Rules.Types[s.Kind]) }));
             }
             steps.EndUpdate();
+            emptySteps.Visible = recipe.Steps.Count == 0;
+            if (emptySteps.Visible) emptySteps.BringToFront();
             if (select >= 0 && select < steps.Items.Count) { steps.Items[select].Selected = true; steps.Items[select].EnsureVisible(); }
             UpdateSelection();
         }
@@ -282,7 +272,10 @@ namespace OwnInstaller
         void UpdateSelection()
         {
             int i = Selected;
-            detail.Text = i < 0 ? "" : View.WindowsLines(Generation.Describe(recipe.Steps[i]));
+            bool script = i >= 0 && recipe.Steps[i].Kind == "powershell";
+            detail.BackColor = script ? Color.FromArgb(26,42,50) : Color.FromArgb(246,249,248);
+            detail.ForeColor = script ? Color.FromArgb(201,238,222) : View.Ink;
+            detail.Text = i < 0 ? "" : View.WindowsLines(Generation.Describe(recipe.Steps[i], EditorLanguage.T("Destino: ")));
             actionButtons[0].Enabled = actionButtons[3].Enabled = i >= 0;
             actionButtons[1].Enabled = i > 0; actionButtons[2].Enabled = i >= 0 && i < steps.Items.Count - 1;
         }
@@ -307,7 +300,7 @@ namespace OwnInstaller
         void RemoveStep()
         {
             int i = Selected;
-            if (i < 0 || MessageBox.Show(this, "¿Quitar «" + recipe.Steps[i].Label + "»?", "Quitar paso",
+            if (i < 0 || MessageBox.Show(this, EditorLanguage.T("¿Quitar «") + recipe.Steps[i].Label + EditorLanguage.T("»?"), EditorLanguage.T("Quitar paso"),
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             recipe.Steps.RemoveAt(i); RefreshSteps(Math.Min(i, recipe.Steps.Count - 1)); Changed();
         }
@@ -315,7 +308,7 @@ namespace OwnInstaller
         bool CanLeave()
         {
             if (!dirty) return true;
-            var choice = MessageBox.Show(this, "¿Guardar los cambios en la receta?", "Receta modificada", MessageBoxButtons.YesNoCancel);
+            var choice = MessageBox.Show(this, EditorLanguage.T("¿Guardar los cambios en la receta?"), EditorLanguage.T("Receta modificada"), MessageBoxButtons.YesNoCancel);
             return choice == DialogResult.No || (choice == DialogResult.Yes && Save(false));
         }
 
@@ -324,14 +317,14 @@ namespace OwnInstaller
             try
             {
                 LoadRecipe(ProjectFile.Read(file), template ? null : file);
-                if (template) status.Text = "Copia de ejemplo lista para editar.";
+                if (template) status.Text = EditorLanguage.T("Copia de ejemplo lista para editar.");
             }
             catch (Exception ex) { View.Error(this, ex); }
         }
         void Browse()
         {
             if (!CanLeave()) return;
-            using (var dlg = new OpenFileDialog { Filter = "Receta de Own-Installer (*.json)|*.json" })
+            using (var dlg = new OpenFileDialog { Filter = EditorLanguage.T("Receta de Own-Installer (*.json)") + "|*.json" })
                 if (dlg.ShowDialog(this) == DialogResult.OK) OpenFile(dlg.FileName, false);
         }
         bool Save(bool choose)
@@ -341,21 +334,21 @@ namespace OwnInstaller
                 Pull(); Rules.Validate(recipe, true);
                 string target = path;
                 if (choose || target == null)
-                    using (var dlg = new SaveFileDialog { Filter = "Receta de Own-Installer|*.json", DefaultExt = "json", FileName = recipe.App + ".json" })
+                    using (var dlg = new SaveFileDialog { Filter = EditorLanguage.T("Receta de Own-Installer") + "|*.json", DefaultExt = "json", FileName = recipe.App + ".json" })
                     {
                         if (dlg.ShowDialog(this) != DialogResult.OK) return false; target = dlg.FileName;
                     }
-                ProjectFile.Save(target, recipe); path = target; dirty = false; Caption(); status.Text = "Receta guardada."; return true;
+                ProjectFile.Save(target, recipe); path = target; dirty = false; Caption(); status.Text = EditorLanguage.T("Receta guardada."); return true;
             }
             catch (Exception ex) { View.Error(this, ex); return false; }
         }
 
         bool ChooseCompiler()
         {
-            using (var dlg = new OpenFileDialog { Filter = "Compilador de Inno Setup|ISCC.exe", Title = "Seleccionar ISCC.exe", FileName = compiler })
+            using (var dlg = new OpenFileDialog { Filter = EditorLanguage.T("Compilador de Inno Setup") + "|ISCC.exe", Title = EditorLanguage.T("Seleccionar ISCC.exe"), FileName = compiler })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return false;
-                compiler = dlg.FileName; status.Text = "Compilador seleccionado."; return true;
+                compiler = dlg.FileName; UpdateCompiler(); status.Text = EditorLanguage.T("Compilador seleccionado."); return true;
             }
         }
 
@@ -365,30 +358,30 @@ namespace OwnInstaller
             {
                 Pull(); Rules.Validate(recipe);
                 if (!File.Exists(compiler) && !ChooseCompiler()) return;
-                using (var dialog = new SaveFileDialog { Title = "Generar instalador", Filter = "Instalador de Windows|*.exe",
+                using (var dialog = new SaveFileDialog { Title = EditorLanguage.T("Generar instalador"), Filter = EditorLanguage.T("Instalador de Windows") + "|*.exe",
                     DefaultExt = "exe", FileName = recipe.Exe, OverwritePrompt = true })
                 {
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
                     string target = dialog.FileName;
                     if (string.Equals(target, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(target, compiler, StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("Elige otro destino para conservar las herramientas de creación.");
+                        throw new IOException(EditorLanguage.T("Elige otro destino para conservar las herramientas de creación."));
                     Rules.ExeName(Path.GetFileName(target));
                     inputs["Exe"].Text = Path.GetFileName(target);
                     Pull();
-                    busy = true; Enabled = false; UseWaitCursor = true; status.Text = "Compilando con Inno Setup…";
+                    busy = true; Enabled = false; UseWaitCursor = true; status.Text = EditorLanguage.T("Compilando con Inno Setup…");
                     await Task.Run(() => Compiler.Build(recipe, compiler, target, s => {}));
-                    status.Text = "Generado: " + recipe.Exe;
-                    MessageBox.Show(this, target, "Instalador generado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    status.Text = EditorLanguage.T("Generado: ") + recipe.Exe;
+                    MessageBox.Show(this, target, EditorLanguage.T("Instalador generado"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
-            catch (Exception ex) { status.Text = "No se pudo generar el instalador."; View.Error(this, ex); }
+            catch (Exception ex) { status.Text = EditorLanguage.T("No se pudo generar el instalador."); View.Error(this, ex); }
             finally { busy = false; Enabled = true; UseWaitCursor = false; }
         }
 
         void PreviewDetails(Form parent)
         {
-            using (var dialog = new Form { Text = "Ver detalles · Vista previa", Font = Font, Size = new Size(535, 330),
+            using (var dialog = new Form { Text = EditorLanguage.T("Ver detalles · Vista previa"), Font = Font, Size = new Size(535, 330),
                 MinimumSize = new Size(370, 220), StartPosition = FormStartPosition.CenterParent })
             {
                 var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(12) };
@@ -397,7 +390,7 @@ namespace OwnInstaller
                 text.Font = new Font("Segoe UI", 10); text.WordWrap = true; text.ScrollBars = ScrollBars.Vertical;
                 text.Text = View.WindowsLines(recipe.Details);
                 layout.Controls.Add(text, 0, 0);
-                layout.Controls.Add(View.Button("Cerrar", (s, e) => dialog.Close()), 0, 1);
+                layout.Controls.Add(View.Button(EditorLanguage.T("Cerrar"), (s, e) => dialog.Close()), 0, 1);
                 dialog.Controls.Add(layout);
                 dialog.ShowDialog(parent);
             }
@@ -408,7 +401,7 @@ namespace OwnInstaller
             try
             {
                 Pull(); Rules.Validate(recipe);
-                using (var window = new Form { Text = "Vista previa · " + recipe.Title, Font = Font, Size = new Size(780, 550),
+                using (var window = new Form { Text = EditorLanguage.T("Vista previa · ") + recipe.Title, Font = Font, Size = new Size(780, 550),
                     MinimumSize = new Size(570, 420), StartPosition = FormStartPosition.CenterParent, BackColor = Color.White })
                 using (var picture = Generation.WelcomeArt(recipe))
                 {
@@ -426,8 +419,8 @@ namespace OwnInstaller
                     title.ForeColor = skin.Id == "classic" ? foreground : accent;
                     box.Controls.Add(title, 0, 0);
                     var info = View.Text(recipe.App + " " + recipe.Version + "  ·  " + recipe.Publisher + Environment.NewLine +
-                        recipe.Exe + "  ·  " + (recipe.Admin ? "Requiere administrador" : "Usuario actual") + Environment.NewLine +
-                        "Carpeta predeterminada: " + Rules.FolderName(recipe) + "  ·  Tema: " + skin.Name);
+                        recipe.Exe + "  ·  " + (recipe.Admin ? EditorLanguage.T("Requiere administrador") : EditorLanguage.T("Usuario actual")) + Environment.NewLine +
+                        EditorLanguage.T("Carpeta predeterminada: ") + Rules.FolderName(recipe) + EditorLanguage.T("  ·  Tema: ") + EditorLanguage.T(skin.Name));
                     info.ForeColor = foreground; box.Controls.Add(info, 0, 1);
                     var list = new ListBox { Dock = DockStyle.Fill }; var content = View.Area(true);
                     if (skin.Id != "classic")
@@ -435,13 +428,13 @@ namespace OwnInstaller
                         list.BackColor = content.BackColor = background;
                         list.ForeColor = content.ForeColor = foreground;
                     }
-                    foreach (var s in recipe.Steps) list.Items.Add((list.Items.Count + 1) + ". " + s.Label + " [" + Rules.Types[s.Kind] + "]");
-                    list.SelectedIndexChanged += (s, e) => content.Text = View.WindowsLines(Generation.Describe(recipe.Steps[list.SelectedIndex]));
+                    foreach (var s in recipe.Steps) list.Items.Add((list.Items.Count + 1) + ". " + s.Label + " [" + EditorLanguage.T(Rules.Types[s.Kind]) + "]");
+                    list.SelectedIndexChanged += (s, e) => content.Text = View.WindowsLines(Generation.Describe(recipe.Steps[list.SelectedIndex], EditorLanguage.T("Destino: ")));
                     list.SelectedIndex = 0; box.Controls.Add(list, 0, 2); box.Controls.Add(content, 0, 3);
                     var previewActions = View.Row();
                     if (!string.IsNullOrWhiteSpace(recipe.Details))
-                        previewActions.Controls.Add(View.Button("Ver detalles", (s, e) => PreviewDetails(window)));
-                    previewActions.Controls.Add(View.Button("Cerrar vista previa", (s, e) => window.Close()));
+                        previewActions.Controls.Add(View.Button(EditorLanguage.T("Ver detalles"), (s, e) => PreviewDetails(window)));
+                    previewActions.Controls.Add(View.Button(EditorLanguage.T("Cerrar vista previa"), (s, e) => window.Close()));
                     box.Controls.Add(previewActions, 0, 4);
                     if (picture != null) window.Controls.Add(new PictureBox { Dock = DockStyle.Left, Width = 140, SizeMode = PictureBoxSizeMode.Zoom, Image = picture });
                     if (!string.IsNullOrEmpty(recipe.Icon))

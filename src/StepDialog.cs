@@ -1,12 +1,53 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 
 namespace OwnInstaller
 {
+    internal sealed class ActionButton : Button
+    {
+        bool hover, pressed;
+        public string Glyph { get; set; }
+        public ActionButton() { DoubleBuffered = true; }
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = pressed = false; Invalidate(); }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); pressed = true; Invalidate(); }
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); pressed = false; Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent == null ? SystemColors.Control : Parent.BackColor);
+            if (Width < 12 || Height < 12) return;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new Rectangle(1,1,Width-3,Height-3);
+            Color fill = Enabled ? BackColor : Color.FromArgb(242,245,243);
+            if (Enabled && (pressed || hover)) fill = ControlPaint.Dark(fill, pressed ? .12f : .04f);
+            using (var outline = new GraphicsPath())
+            {
+                const int d = 10;
+                outline.AddArc(rect.X,rect.Y,d,d,180,90); outline.AddArc(rect.Right-d,rect.Y,d,d,270,90);
+                outline.AddArc(rect.Right-d,rect.Bottom-d,d,d,0,90); outline.AddArc(rect.X,rect.Bottom-d,d,d,90,90); outline.CloseFigure();
+                using (var brush = new SolidBrush(fill)) g.FillPath(brush,outline);
+                if (FlatAppearance.BorderSize > 0) using (var pen = new Pen(FlatAppearance.BorderColor)) g.DrawPath(pen,outline);
+            }
+            if (Focused && ShowFocusCues) { var focus = rect; focus.Inflate(-3,-3); ControlPaint.DrawFocusRectangle(g,focus,ForeColor,fill); }
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            if (!string.IsNullOrEmpty(Glyph))
+            {
+                var iconArea = new Rectangle(rect.X + 8,rect.Y,24,rect.Height);
+                using (var icons = new Font("Segoe MDL2 Assets",12))
+                    TextRenderer.DrawText(g,Glyph,icons,iconArea,ForeColor,TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+            }
+            if (TextAlign == ContentAlignment.MiddleLeft) { rect.X += Padding.Left; rect.Width -= Padding.Horizontal; flags |= TextFormatFlags.Left; }
+            else flags |= TextFormatFlags.HorizontalCenter;
+            TextRenderer.DrawText(g,Text,Font,rect,Enabled ? ForeColor : SystemColors.GrayText,flags);
+        }
+    }
+
     internal static class View
     {
         public static readonly Color Ink = Color.FromArgb(29, 42, 57);
@@ -20,7 +61,7 @@ namespace OwnInstaller
 
         public static Button Button(string text, EventHandler click, bool primary = false)
         {
-            var b = new Button { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            var b = new ActionButton { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Padding = new Padding(8, 3, 8, 3), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
                 BackColor = primary ? Accent : Color.White, ForeColor = primary ? Color.White : Ink };
             b.FlatAppearance.BorderColor = primary ? Accent : Color.FromArgb(195, 205, 211);
@@ -43,7 +84,7 @@ namespace OwnInstaller
 
         public static void Error(IWin32Window owner, Exception ex)
         {
-            MessageBox.Show(owner, ex.Message, "Own-Installer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(owner, EditorLanguage.Error(ex.Message), "Own-Installer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         public static string WindowsLines(string value)
         {
@@ -63,24 +104,28 @@ namespace OwnInstaller
 
         public StepDialog(Step current)
         {
-            Text = current == null ? "Añadir paso" : "Editar paso";
+            Text = current == null ? EditorLanguage.T("Añadir paso") : EditorLanguage.T("Editar paso");
             Font = new Font("Segoe UI", 10); BackColor = Color.White; ForeColor = View.Ink;
             StartPosition = FormStartPosition.CenterParent; MinimumSize = new Size(530, 500); Size = new Size(650, 575);
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 1, RowCount = 6 };
             for (int i = 0; i < 4; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(layout);
-            layout.Controls.Add(View.Text("Tipo de paso"), 0, 0); layout.Controls.Add(kind, 0, 1);
-            layout.Controls.Add(View.Text("Nombre que verá el destinatario"), 0, 2); layout.Controls.Add(label, 0, 3);
+            var heading = new Label { Text = Text, Dock = DockStyle.Top, Height = 60,
+                Padding = new Padding(18,13,12,8), BackColor = Color.FromArgb(23,61,65), ForeColor = Color.White,
+                Font = new Font("Segoe UI",16,FontStyle.Bold) };
+            Controls.Add(heading);
+            layout.Controls.Add(View.Text(EditorLanguage.T("Tipo de paso")), 0, 0); layout.Controls.Add(kind, 0, 1);
+            layout.Controls.Add(View.Text(EditorLanguage.T("Nombre que verá el destinatario")), 0, 2); layout.Controls.Add(label, 0, 3);
             layout.Controls.Add(fields, 0, 4);
             var buttons = View.Row(); buttons.FlowDirection = FlowDirection.RightToLeft;
-            var save = View.Button("Guardar paso", (s, e) => Save(), true);
-            var cancel = View.Button("Cancelar", (s, e) => Close()); cancel.DialogResult = DialogResult.Cancel;
+            var save = View.Button(EditorLanguage.T("Guardar paso"), (s, e) => Save(), true);
+            var cancel = View.Button(EditorLanguage.T("Cancelar"), (s, e) => Close()); cancel.DialogResult = DialogResult.Cancel;
             buttons.Controls.Add(save); buttons.Controls.Add(cancel); CancelButton = cancel;
             layout.Controls.Add(buttons, 0, 5);
             requirement.Items.AddRange(new [] { "Windows x64 (AMD64)", ".NET Framework 4.8" });
             requirement.SelectedIndex = current != null && current.Requirement == "net48" ? 1 : 0;
-            foreach (var k in kinds) kind.Items.Add(Rules.Types[k]);
+            foreach (var k in kinds) kind.Items.Add(EditorLanguage.T(Rules.Types[k]));
             kind.SelectedIndexChanged += (s, e) => ShowFields();
             kind.SelectedIndex = current == null ? 0 : Array.IndexOf(kinds, current.Kind);
             if (current != null)
@@ -119,31 +164,31 @@ namespace OwnInstaller
             string k = kinds[kind.SelectedIndex];
             switch (k)
             {
-                case "require": Line(View.Text("Requisito del sistema")); Line(requirement); break;
+                case "require": Line(View.Text(EditorLanguage.T("Requisito del sistema"))); Line(requirement); break;
                 case "download":
-                    Field("Url", "URL HTTPS del archivo");
-                    Field("Sha256", "SHA-256 publicado por el proveedor");
-                    Field("Target", "Guardar como (ruta relativa)"); break;
+                    Field("Url", EditorLanguage.T("URL HTTPS del archivo"));
+                    Field("Sha256", EditorLanguage.T("SHA-256 publicado por el proveedor"));
+                    Field("Target", EditorLanguage.T("Guardar como (ruta relativa)")); break;
                 case "unzip": case "copy": case "shortcut":
-                    Field("Source", "Archivo de origen (ruta relativa)");
-                    Field("Target", k == "unzip" ? "Extraer en una carpeta nueva" : k == "shortcut" ? "Ruta del acceso directo (.lnk)" : "Ruta de la nueva copia");
-                    Line(View.Text("Las rutas parten de la carpeta de instalación.", 9)); break;
+                    Field("Source", EditorLanguage.T("Archivo de origen (ruta relativa)"));
+                    Field("Target", k == "unzip" ? EditorLanguage.T("Extraer en una carpeta nueva") : k == "shortcut" ? EditorLanguage.T("Ruta del acceso directo (.lnk)") : EditorLanguage.T("Ruta de la nueva copia"));
+                    Line(View.Text(EditorLanguage.T("Las rutas parten de la carpeta de instalación."), 9)); break;
                 case "powershell":
-                    Line(View.Text("El destinatario ejecutará este código con los permisos de la receta.", 9));
-                    Line(View.Button("Importar .ps1…", (s, e) => ImportScript()));
-                    Field("Script", "Script empaquetado · carpeta de trabajo en $env:OWN_INSTALL_DIR", true); break;
+                    Line(View.Text(EditorLanguage.T("El destinatario ejecutará este código con los permisos de la receta."), 9));
+                    Line(View.Button(EditorLanguage.T("Importar .ps1…"), (s, e) => ImportScript()));
+                    Field("Script", EditorLanguage.T("Script empaquetado · carpeta de trabajo en $env:OWN_INSTALL_DIR"), true); break;
             }
             fields.ResumeLayout();
         }
 
         void ImportScript()
         {
-            using (var d = new OpenFileDialog { Filter = "Script PowerShell (*.ps1)|*.ps1" })
+            using (var d = new OpenFileDialog { Filter = EditorLanguage.T("Script PowerShell (*.ps1)") + "|*.ps1" })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
-                    if (new FileInfo(d.FileName).Length > 1024 * 1024) throw new InvalidDataException("Script demasiado grande.");
+                    if (new FileInfo(d.FileName).Length > 1024 * 1024) throw new InvalidDataException(EditorLanguage.T("Script demasiado grande."));
                     boxes["Script"].Text = View.WindowsLines(File.ReadAllText(d.FileName));
                 }
                 catch (Exception ex) { View.Error(this, ex); }
